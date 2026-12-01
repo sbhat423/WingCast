@@ -1,5 +1,6 @@
 ﻿namespace WingCast.Models;
 
 public record FlightRecommendationResponse(
-    List<RankedFlyingSite> SortedSites
+    List<RankedFlyingSite> SortedSites,
+    string? Error = null
 );

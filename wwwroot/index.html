@@ -160,7 +160,7 @@
                 statusEl.innerHTML = `<h3>Best Conditions Near ${data.location} (${wingType === 'HangGlider' ? 'Hang Glider' : 'Paraglider'})</h3>`;
 
                 if (!data.sites || data.sites.length === 0) {
-                    resultsEl.innerHTML = '<p>No suitable sites found within 80km.</p>';
+                    resultsEl.innerHTML = '<p>The agent found no suitable sites for these conditions.</p>';
                     return;
                 }
 
