@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.AI;
+using System.Globalization;
 using System.Text.Json;
 using WingCast.Models;
 
@@ -6,16 +7,25 @@ namespace WingCast.Services;
 
 public class WingCastService(HttpClient http, IChatClient chatClient)
 {
-    public async Task<(double Lat, double Lng, string ResolvedName)?> GeocodeAsync(string locationQuery)
+    public async Task<(double Lat, double Lng, string ResolvedName)?> GeocodeAsync(string locationQuery, CancellationToken ct = default)
     {
-        var url = $"https://open-meteo.com{Uri.EscapeDataString(locationQuery)}&count=1&format=json";
-        var json = await http.GetStringAsync(url);
+        var url = $"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(locationQuery)}&count=1&format=json";
+
+        string json;
+        try
+        {
+            json = await http.GetStringAsync(url, ct);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new UpstreamServiceUnavailableException("Open-Meteo geocoding", ex);
+        }
         using var doc = JsonDocument.Parse(json);
 
         if (!doc.RootElement.TryGetProperty("results", out var results) || results.GetArrayLength() == 0)
             return null;
 
-        var first = results;
+        var first = results[0];
         var lat = first.GetProperty("latitude").GetDouble();
         var lng = first.GetProperty("longitude").GetDouble();
         var name = first.GetProperty("name").GetString() ?? locationQuery;
@@ -31,8 +41,19 @@ public class WingCastService(HttpClient http, IChatClient chatClient)
         CancellationToken ct = default)
     {
         // 1. Fetch sites within 80km from ParaglidingEarth
-        var pgeUrl = $"http://paraglidingearth.com{lat}&lng={lng}&distance=80&limit=10&style=detailled";
-        var pgeJson = await http.GetStringAsync(pgeUrl, ct);
+        var latValue = lat.ToString(CultureInfo.InvariantCulture);
+        var lngValue = lng.ToString(CultureInfo.InvariantCulture);
+        var pgeUrl = $"https://paraglidingearth.com/api.php?lat={latValue}&lng={lngValue}&distance=80&limit=10&style=detailled";
+
+        string pgeJson;
+        try
+        {
+            pgeJson = await http.GetStringAsync(pgeUrl, ct);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new UpstreamServiceUnavailableException("ParaglidingEarth site data", ex);
+        }
         using var pgeDoc = JsonDocument.Parse(pgeJson);
 
         if (!pgeDoc.RootElement.TryGetProperty("sites", out var sitesElement))
@@ -60,8 +81,19 @@ public class WingCastService(HttpClient http, IChatClient chatClient)
             var idealWinds = goodDirs.Count > 0 ? string.Join(", ", goodDirs) : "Not specified in database";
 
             // 2. Fetch live wind in knots from Open-Meteo
-            var weatherUrl = $"https://open-meteo.com{siteLat}&longitude={siteLng}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kn";
-            var weatherJson = await http.GetStringAsync(weatherUrl, ct);
+            var siteLatValue = siteLat.ToString(CultureInfo.InvariantCulture);
+            var siteLngValue = siteLng.ToString(CultureInfo.InvariantCulture);
+            var weatherUrl = $"https://api.open-meteo.com/v1/forecast?latitude={siteLatValue}&longitude={siteLngValue}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kn";
+
+            string weatherJson;
+            try
+            {
+                weatherJson = await http.GetStringAsync(weatherUrl, ct);
+            }
+            catch (HttpRequestException ex)
+            {
+                throw new UpstreamServiceUnavailableException("Open-Meteo weather", ex);
+            }
             using var weatherDoc = JsonDocument.Parse(weatherJson);
             var current = weatherDoc.RootElement.GetProperty("current");
 

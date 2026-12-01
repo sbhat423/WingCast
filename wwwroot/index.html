@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WingCast — AI Free-Flight Site Finder</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            max-width: 850px;
+            margin: 2rem auto;
+            padding: 0 1rem;
+            background: #f8fafc;
+            color: #0f172a;
+        }
+
+        header {
+            margin-bottom: 1.5rem;
+        }
+
+            header h1 {
+                margin: 0;
+                font-size: 2rem;
+                color: #0284c7;
+                letter-spacing: -0.5px;
+            }
+
+            header p {
+                margin: 0.25rem 0 0;
+                color: #475569;
+            }
+
+        .search-box {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+            flex-wrap: wrap;
+        }
+
+        select, input {
+            padding: 0.75rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 1rem;
+            background: white;
+        }
+
+        input {
+            flex: 1;
+            min-width: 200px;
+        }
+
+        button {
+            padding: 0.75rem 1.25rem;
+            border: none;
+            border-radius: 6px;
+            font-size: 1rem;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        .btn-primary {
+            background: #0284c7;
+            color: white;
+        }
+
+        .btn-secondary {
+            background: #334155;
+            color: white;
+        }
+
+        .card {
+            background: white;
+            border-radius: 8px;
+            padding: 1.25rem;
+            margin-bottom: 1rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+            border-left: 6px solid #94a3b8;
+        }
+
+        .score-high {
+            border-left-color: #16a34a;
+        }
+
+        .score-med {
+            border-left-color: #eab308;
+        }
+
+        .score-low {
+            border-left-color: #dc2626;
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.5rem;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+
+        .badge {
+            padding: 0.25rem 0.65rem;
+            border-radius: 999px;
+            font-size: 0.85rem;
+            font-weight: bold;
+            background: #e2e8f0;
+        }
+
+        .wind {
+            font-weight: 600;
+            color: #0369a1;
+            margin-bottom: 0.5rem;
+        }
+
+        ul {
+            margin: 0.5rem 0 0 1.2rem;
+            padding: 0;
+            color: #475569;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>WingCast</h1>
+        <p>AI-powered launch rankings & live wind analysis for Hang Gliders and Paragliders.</p>
+    </header>
+
+    <div class="search-box">
+        <select id="wingType">
+            <option value="HangGlider">Hang Glider</option>
+            <option value="Paraglider">Paraglider</option>
+        </select>
+        <input type="text" id="locationInput" placeholder="e.g. Flinders VIC, Bright VIC, Stanwell Park..." />
+        <button class="btn-primary" onclick="searchManual()">Search</button>
+        <button class="btn-secondary" onclick="searchGPS()">Use GPS</button>
+    </div>
+
+    <div id="status"></div>
+    <div id="results"></div>
+
+    <script>
+        const statusEl = document.getElementById('status');
+        const resultsEl = document.getElementById('results');
+
+        async function fetchSites(queryString) {
+            const wingType = document.getElementById('wingType').value;
+            statusEl.innerHTML = `<p>WingCast AI is analyzing nearby ${wingType === 'HangGlider' ? 'hang gliding' : 'paragliding'} sites and live winds...</p>`;
+            resultsEl.innerHTML = '';
+
+            try {
+                const res = await fetch(`/api/sites?${queryString}&wingType=${wingType}`);
+                const data = await res.json();
+
+                if (!res.ok) {
+                    statusEl.innerHTML = `<p style="color:#dc2626;">${data.error || data.detail || data.title || 'Error fetching sites'}</p>`;
+                    return;
+                }
+
+                statusEl.innerHTML = `<h3>Best Conditions Near ${data.location} (${wingType === 'HangGlider' ? 'Hang Glider' : 'Paraglider'})</h3>`;
+
+                if (!data.sites || data.sites.length === 0) {
+                    resultsEl.innerHTML = '<p>No suitable sites found within 80km.</p>';
+                    return;
+                }
+
+                resultsEl.innerHTML = data.sites.map(site => {
+                    const colorClass = site.suitabilityScore >= 75 ? 'score-high' : site.suitabilityScore >= 45 ? 'score-med' : 'score-low';
+                    const notesHtml = site.hazardsAndNotes.map(n => `<li>${n}</li>`).join('');
+                    return `
+                        <div class="card ${colorClass}">
+                            <div class="card-header">
+                                <h2 style="margin:0; font-size:1.25rem;">${site.siteName} (${site.distanceKm} km)</h2>
+                                <span class="badge">Score: ${site.suitabilityScore}/100 • ${site.flightRating}</span>
+                            </div>
+                            <div class="wind">Live Wind: ${site.windSummary}</div>
+                            <p style="margin:0.5rem 0;">${site.summary}</p>
+                            <ul>${notesHtml}</ul>
+                        </div>
+                    `;
+                }).join('');
+            } catch (err) {
+                statusEl.innerHTML = `<p style="color:#dc2626;">Request failed: ${err.message}</p>`;
+            }
+        }
+
+        function searchManual() {
+            const loc = document.getElementById('locationInput').value.trim();
+            if (!loc) return alert('Please enter a location.');
+            fetchSites(`location=${encodeURIComponent(loc)}`);
+        }
+
+        function searchGPS() {
+            if (!navigator.geolocation) return alert('Geolocation is not supported by your browser.');
+            statusEl.innerHTML = '<p>Getting your GPS coordinates...</p>';
+            navigator.geolocation.getCurrentPosition(
+                pos => fetchSites(`lat=${pos.coords.latitude}&lng=${pos.coords.longitude}`),
+                err => statusEl.innerHTML = `<p style="color:#dc2626;">GPS Error: ${err.message}</p>`
+            );
+        }
+    </script>
+</body>
+</html>
