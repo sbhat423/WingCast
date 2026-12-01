@@ -16,7 +16,7 @@ The application currently uses a minimal ASP.NET Core setup and defines data mod
 
 ## Tech stack
 
-- .NET 8
+- .NET 11
 - ASP.NET Core
 - Azure AI OpenAI
 - Microsoft.Extensions.AI
@@ -24,7 +24,7 @@ The application currently uses a minimal ASP.NET Core setup and defines data mod
 
 ### Prerequisites
 
-- .NET 8 SDK
+- .NET 11 SDK
 - Visual Studio 2022 or later, or Visual Studio Code
 
 ### Run locally
